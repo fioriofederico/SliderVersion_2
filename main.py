@@ -3,7 +3,7 @@ import os
 import random
 import time
 import pygame
-from PIL import Image
+from PIL import Image, ImageFilter
 from PyQt5.QtWidgets import QApplication, QFileDialog
 
 # === CONFIGURAZIONE ===
@@ -28,7 +28,7 @@ def carica_immagini(cartella, viste):
             path = os.path.join(cartella, file)
             if path not in viste:  # solo immagini nuove
                 try:
-                    img = Image.open(path)
+                    img = Image.open(path).convert("RGB")
                     nuove.append((path, img.copy()))
                     viste.add(path)
                 except Exception as e:
@@ -36,17 +36,36 @@ def carica_immagini(cartella, viste):
     return nuove
 
 
+def prepara_sfondo_e_foreground(pil_image, screen_size):
+    """Crea uno sfondo blur 16:9 e l'immagine in primo piano centrata."""
+
+    sw, sh = screen_size
+
+    # === Sfondo ===
+    sfondo = pil_image.copy()
+    sfondo = sfondo.resize((sw, sh), Image.LANCZOS)
+    sfondo = sfondo.filter(ImageFilter.GaussianBlur(40))
+    sfondo_surface = pygame_image_from_pil(sfondo, screen_size)
+
+    # === Immagine principale ===
+    img = pil_image.copy()
+    img.thumbnail(screen_size, Image.LANCZOS)  # ridimensiona mantenendo proporzioni
+    img_surface = pygame_image_from_pil(img, screen_size)
+
+    return sfondo_surface, img_surface
+
+
 def pygame_image_from_pil(pil_image, screen_size):
-    pil_image.thumbnail(screen_size, Image.LANCZOS)
+    pil_image = pil_image.convert("RGB")
     mode = pil_image.mode
     size = pil_image.size
     data = pil_image.tobytes()
     return pygame.image.fromstring(data, size, mode)
 
 
-def effetto_dissolvenza(screen, img_surface, tempo, clock):
+def effetto_dissolvenza(screen, sfondo, img_surface, tempo, clock):
     for alpha in range(0, 256, 10):
-        screen.fill((0, 0, 0))
+        screen.blit(sfondo, (0, 0))
         temp = img_surface.copy()
         temp.set_alpha(alpha)
         screen.blit(temp, (screen.get_width() // 2 - temp.get_width() // 2,
@@ -56,10 +75,10 @@ def effetto_dissolvenza(screen, img_surface, tempo, clock):
     pygame.time.wait(int(tempo * 1000))
 
 
-def effetto_zoom(screen, img_surface, tempo, clock):
+def effetto_zoom(screen, sfondo, img_surface, tempo, clock):
     w, h = img_surface.get_size()
-    for scale in range(50, 110, 2):  # zoom dal 50% al 110%
-        screen.fill((0, 0, 0))
+    for scale in range(90, 110, 2):  # piccolo zoom dal 90% al 110%
+        screen.blit(sfondo, (0, 0))
         new_size = (w * scale // 100, h * scale // 100)
         zoomed = pygame.transform.smoothscale(img_surface, new_size)
         screen.blit(zoomed, (screen.get_width() // 2 - new_size[0] // 2,
@@ -69,9 +88,9 @@ def effetto_zoom(screen, img_surface, tempo, clock):
     pygame.time.wait(int(tempo * 1000))
 
 
-def effetto_rotazione(screen, img_surface, tempo, clock):
+def effetto_rotazione(screen, sfondo, img_surface, tempo, clock):
     for angle in range(0, 361, 10):
-        screen.fill((0, 0, 0))
+        screen.blit(sfondo, (0, 0))
         rotated = pygame.transform.rotate(img_surface, angle)
         rect = rotated.get_rect(center=(screen.get_width() // 2, screen.get_height() // 2))
         screen.blit(rotated, rect)
@@ -108,9 +127,9 @@ def slideshow(cartella):
             # se ci sono immagini, mostro la prossima
             if immagini:
                 img = immagini.pop(0)
-                surf = pygame_image_from_pil(img, screen.get_size())
+                sfondo, img_surface = prepara_sfondo_e_foreground(img, screen.get_size())
                 effetto = random.choice([effetto_dissolvenza, effetto_zoom, effetto_rotazione])
-                effetto(screen, surf, TEMPO_MOSTRA, clock)
+                effetto(screen, sfondo, img_surface, TEMPO_MOSTRA, clock)
             else:
                 pygame.time.wait(500)
 
