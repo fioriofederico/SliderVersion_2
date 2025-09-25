@@ -1,0 +1,4 @@
+pygame
+pillow
+PyQt5
+PyQt5-sip
